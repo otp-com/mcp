@@ -65,7 +65,7 @@ A missing `OTP_API_KEY` fails at startup with an explicit message rather than at
 
 | Tool | Does | Input |
 | --- | --- | --- |
-| `send_otp` | Send a code; the channel comes from your account routing | `recipient`, `locale?`, `client_ip?` |
+| `send_otp` | Send a code; the channel comes from your account routing unless you pin one; omit `channel` or send `null` to let routing choose | `recipient`, `locale?`, `client_ip?`, `channel?` |
 | `verify_otp` | Verify the code the user entered | `otp_id`, `code` |
 | `resend_otp` | Resend on the next channel, or one you name | `otp_id`, `channel?` |
 | `get_otp_status` | Check an OTP's status and how it completes | `otp_id` |

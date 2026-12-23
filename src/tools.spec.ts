@@ -43,6 +43,21 @@ describe('registerOtpTools', () => {
     expect(send).toHaveBeenCalledWith({ recipient: '+1', locale: undefined, client_ip: '81.2.69.142' })
   })
 
+  it('send_otp forwards an explicit channel and validates it against the channel enum', async () => {
+    const { server, tools, configs } = fakeServer()
+    const send = vi.fn().mockResolvedValue({ otp_id: 'o1', status: 'pending' })
+    registerOtpTools(server, { send } as unknown as OtpApiClient)
+    await tools.get('send_otp')!({ recipient: '+1', channel: 'sms' })
+    expect(send).toHaveBeenCalledWith({ recipient: '+1', locale: undefined, client_ip: undefined, channel: 'sms' })
+    const schema = configs.get('send_otp')!.inputSchema.channel
+    expect(schema.safeParse('telegram').success).toBe(true)
+    expect(schema.safeParse('fax').success).toBe(false)
+    expect(schema.safeParse(undefined).success).toBe(true)
+    expect(schema.safeParse(null).success).toBe(true)
+    await tools.get('send_otp')!({ recipient: '+1', channel: null })
+    expect(send).toHaveBeenLastCalledWith({ recipient: '+1', locale: undefined, client_ip: undefined, channel: undefined })
+  })
+
   it('send_otp validates client_ip as an IP (v4 or v6), keeping it optional', () => {
     const { server, configs } = fakeServer()
     registerOtpTools(server, {} as OtpApiClient)

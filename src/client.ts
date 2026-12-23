@@ -6,7 +6,8 @@ import type { Config } from './config.js'
 // The contract's shared Status and Channel schemas; kept as unions so a typo is a compile error here
 // rather than a surprise for whoever reads the tool output.
 export type OtpStatus = 'pending' | 'approved' | 'failed' | 'expired'
-export type Channel = 'sms' | 'whatsapp' | 'email' | 'telegram'
+export const CHANNELS = ['sms', 'whatsapp', 'email', 'telegram'] as const
+export type Channel = (typeof CHANNELS)[number]
 // How an OTP finishes: 'code' means the user enters a code and verify_otp approves it; 'inbound' means
 // the user's prefilled WhatsApp message approves it and there is no code (poll status or the webhook).
 export type Completion = 'code' | 'inbound'
@@ -58,8 +59,13 @@ export class OtpApiClient {
     this.fetchImpl = fetchImpl
   }
 
-  send(input: { recipient: string; locale?: string; client_ip?: string }): Promise<OtpResult> {
-    return this.post<OtpResult>('/otp/send', { recipient: input.recipient, locale: input.locale, client_ip: input.client_ip })
+  send(input: { recipient: string; locale?: string; client_ip?: string; channel?: Channel }): Promise<OtpResult> {
+    return this.post<OtpResult>('/otp/send', {
+      recipient: input.recipient,
+      locale: input.locale,
+      client_ip: input.client_ip,
+      channel: input.channel,
+    })
   }
 
   verify(input: { otp_id: string; code: string }): Promise<VerifyResult> {

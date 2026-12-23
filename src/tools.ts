@@ -1,6 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { OtpApiError, type OtpApiClient } from './client.js'
+import { CHANNELS, OtpApiError, type OtpApiClient } from './client.js'
 
 // A tool result: the API payload as pretty JSON, or the error message with isError set so the calling
 // model can react (e.g. wrong code → matched:false is a normal result; a declined/invalid request is
@@ -34,7 +34,7 @@ export function registerOtpTools(server: McpServer, client: OtpApiClient): void 
     {
       title: 'Send OTP',
       description:
-        'Send a one-time password to a phone number or email. The delivery channel is chosen by your account routing; you only pass the recipient. Pass client_ip when the calling application knows the END USER\'s IP address (the person being verified): requests without it share a much tighter rate limit. Never guess or fabricate an IP, and never send the server\'s own address; omit the field when the real value is not available. The code itself is never returned; you get an otp_id to verify against. The response\'s completion field says how this OTP finishes. completion:"code": the code was delivered (SMS, email, Telegram, or WhatsApp in template mode), the user enters it and you call verify_otp. If action_url (a wa.me link) is also set, the code is not sent yet: show the user that link, they open it and send us the prefilled message, we reply with the code, then verify_otp. completion:"inbound": show the user action_url; their prefilled message itself approves the OTP, there is no code, so do not call verify_otp. Poll get_otp_status every 3 to 5 seconds until status leaves pending. Which WhatsApp mode applies is configured per account; action_url is null whenever no link is involved.',
+        'Send a one-time password to a phone number or email. The delivery channel is chosen by your account routing, so you normally only pass the recipient. Omit channel to let the account\'s routing choose. Only set it when the user explicitly needs one channel; a channel not enabled for the app answers 409 and no other channel is tried. Pass client_ip when the calling application knows the END USER\'s IP address (the person being verified): requests without it share a much tighter rate limit. Never guess or fabricate an IP, and never send the server\'s own address; omit the field when the real value is not available. The code itself is never returned; you get an otp_id to verify against. The response\'s completion field says how this OTP finishes. completion:"code": the code was delivered (SMS, email, Telegram, or WhatsApp in template mode), the user enters it and you call verify_otp. If action_url (a wa.me link) is also set, the code is not sent yet: show the user that link, they open it and send us the prefilled message, we reply with the code, then verify_otp. completion:"inbound": show the user action_url; their prefilled message itself approves the OTP, there is no code, so do not call verify_otp. Poll get_otp_status every 3 to 5 seconds until status leaves pending. Which WhatsApp mode applies is configured per account; action_url is null whenever no link is involved.',
       inputSchema: {
         recipient: z.string().min(1).max(320).describe('Phone number in E.164 (e.g. +14155552671) or an email address'),
         locale: z.string().max(10).optional().describe('Message language as a BCP-47 tag, e.g. "en" or "tr" (optional)'),
@@ -44,9 +44,15 @@ export function registerOtpTools(server: McpServer, client: OtpApiClient): void 
           .describe(
             "IP address of the END USER being verified, taken from the application's request context (optional). Only pass a real value; never invent one and never use the server's own IP.",
           ),
+        channel: z
+          .enum(CHANNELS)
+          .nullish()
+          .describe(
+            "Omit it or send null to let the account's routing choose. Only set it when the user explicitly needs one channel; a channel not enabled for the app answers 409 and no other channel is tried.",
+          ),
       },
     },
-    async ({ recipient, locale, client_ip }) => call(() => client.send({ recipient, locale, client_ip })),
+    async ({ recipient, locale, client_ip, channel }) => call(() => client.send({ recipient, locale, client_ip, channel: channel ?? undefined })),
   )
 
   server.registerTool(
@@ -68,11 +74,11 @@ export function registerOtpTools(server: McpServer, client: OtpApiClient): void 
     {
       title: 'Resend OTP',
       description:
-        'Resend a pending OTP, advancing to the next configured channel (e.g. SMS to WhatsApp). The response has the same shape as send_otp: completion follows the channel, a resend that lands on WhatsApp in a link mode returns action_url for the user to open, and leaving WhatsApp for a code channel sets completion back to "code". Pass channel to pick one explicitly, e.g. "sms" when the user has no WhatsApp.',
+        'Resend a pending OTP, advancing to the next configured channel (e.g. SMS to WhatsApp). The response has the same shape as send_otp: completion follows the channel, a resend that lands on WhatsApp in a link mode returns action_url for the user to open, and leaving WhatsApp for a code channel sets completion back to "code". Pass channel to pick one explicitly, e.g. "sms" when the user has no WhatsApp. A resend without channel moves the OTP along the account\'s routing order even when the send pinned a channel, so pass the same channel again to stay on it.',
       inputSchema: {
         otp_id: otpId,
         channel: z
-          .enum(['sms', 'whatsapp', 'email', 'telegram'])
+          .enum(CHANNELS)
           .optional()
           .describe('Move the OTP onto this channel instead of the next one in your routing order (optional)'),
       },
